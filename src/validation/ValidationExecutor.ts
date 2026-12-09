@@ -265,7 +265,7 @@ export class ValidationExecutor {
         if (!shouldValidate) return;
       }
       this.metadataStorage.getTargetValidatorConstraints(metadata.constraintCls).forEach(customConstraintMetadata => {
-        if (customConstraintMetadata.async && this.ignoreAsyncValidations) return;
+        const ignoreAsyncResult = customConstraintMetadata.async && this.ignoreAsyncValidations;
         if (
           this.validatorOptions &&
           this.validatorOptions.stopAtFirstError &&
@@ -278,6 +278,11 @@ export class ValidationExecutor {
         if (!metadata.each || !(Array.isArray(value) || value instanceof Set || value instanceof Map)) {
           const validatedValue = customConstraintMetadata.instance.validate(value, validationArguments);
           if (isPromise(validatedValue)) {
+            if (ignoreAsyncResult) {
+              validatedValue.catch(() => undefined);
+              return;
+            }
+
             const promise = validatedValue.then(isValid => {
               if (!isValid) {
                 const [type, message] = this.createValidationError(object, value, metadata, customConstraintMetadata);
@@ -312,6 +317,13 @@ export class ValidationExecutor {
         );
 
         if (validationIsAsync) {
+          if (ignoreAsyncResult) {
+            validatedSubValues.forEach(validatedSubValue => {
+              if (isPromise(validatedSubValue)) validatedSubValue.catch(() => undefined);
+            });
+            return;
+          }
+
           // Wrap plain values (if any) in promises, so that all are async
           const asyncValidatedSubValues = validatedSubValues.map((validatedSubValue: boolean | Promise<boolean>) =>
             isPromise(validatedSubValue) ? validatedSubValue : Promise.resolve(validatedSubValue)
